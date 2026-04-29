@@ -1,0 +1,169 @@
+// This is your updated Prisma schema file for the Property Rental Platform.
+
+generator client {
+provider = "prisma-client-js"
+}
+
+datasource db {
+provider = "postgresql"
+url      = env("DATABASE_URL")
+}
+
+// User Roles for Access Control
+enum Role {
+ADMIN
+MANAGER
+TENANT
+}
+
+// Room/Seat Availability Status
+enum Status {
+AVAILABLE
+OCCUPIED
+MAINTENANCE
+RESERVED
+}
+
+// Transaction Types for Billing
+enum PaymentStatus {
+PENDING
+PAID
+OVERDUE
+PARTIAL
+}
+
+// Complaint Lifecycle
+enum ComplaintStatus {
+PENDING
+IN_PROGRESS
+RESOLVED
+ARCHIVED
+}
+
+model User {
+id              String    @id @default(cuid())
+name            String
+email           String    @unique
+phone           String?
+password        String
+role            Role      @default(TENANT)
+guestId         String?   @unique // e.g., "G-2026-001"
+isVerified      Boolean   @default(false)
+nidUrl          String?
+avatar          String?
+
+// Relations
+bookings        Booking[]
+complaints      Complaint[]
+subscriptions   Subscription[] // Food/Meal plans
+properties      Property[]     // If Manager/Admin manages specific properties
+
+createdAt       DateTime  @default(now())
+updatedAt       DateTime  @updatedAt
+}
+
+model Property {
+id          String   @id @default(cuid())
+name        String
+address     String
+city        String?
+ownerName   String?  // Invisible to Users
+ownerRent   Float?   // Admin internal record
+
+// Relations
+managerId   String?
+manager     User?    @relation(fields: [managerId], references: [id])
+rooms       Room[]
+expenses    Expense[]
+
+createdAt   DateTime @default(now())
+updatedAt   DateTime @updatedAt
+}
+
+model Room {
+id            String   @id @default(cuid())
+propertyId    String
+property      Property @relation(fields: [propertyId], references: [id])
+unitNumber    String   // e.g., "Room 4A" or "Bed 01"
+type          String   // SEAT, STUDIO, FAMILY
+rentPrice     Float
+utilityCost   Float    @default(0)
+status        Status   @default(AVAILABLE)
+images        String[]
+
+bookings      Booking[]
+
+createdAt     DateTime @default(now())
+updatedAt     DateTime @updatedAt
+}
+
+model Booking {
+id          String   @id @default(cuid())
+userId      String
+user        User     @relation(fields: [userId], references: [id])
+roomId      String
+room        Room     @relation(fields: [roomId], references: [id])
+status      String   @default("PENDING") // PENDING, ACTIVE, COMPLETED, CANCELLED
+startDate   DateTime
+endDate     DateTime?
+isActive    Boolean  @default(true)
+
+transactions Transaction[]
+
+createdAt   DateTime @default(now())
+updatedAt   DateTime @updatedAt
+}
+
+model Transaction {
+id            String        @id @default(cuid())
+bookingId     String
+booking       Booking       @relation(fields: [bookingId], references: [id])
+amount        Float
+type          String        // RENT, UTILITY, FINE, FOOD
+status        PaymentStatus @default(PENDING)
+dueDate       DateTime
+paymentDate   DateTime?
+method        String?       // BKASH, NAGAD, CASH
+invoiceUrl    String?
+
+createdAt     DateTime      @default(now())
+}
+
+model Complaint {
+id          String          @id @default(cuid())
+userId      String
+user        User            @relation(fields: [userId], references: [id])
+category    String          // Electrical, Plumbing, Internet, etc.
+title       String
+description String
+priority    String          @default("MEDIUM") // LOW, MEDIUM, HIGH
+status      ComplaintStatus @default(PENDING)
+
+createdAt   DateTime        @default(now())
+updatedAt   DateTime        @updatedAt
+}
+
+model Subscription {
+id          String   @id @default(cuid())
+userId      String
+user        User     @relation(fields: [userId], references: [id])
+planName    String   // e.g., "Full Meal Plan", "Breakfast Only"
+price       Float
+isActive    Boolean  @default(true)
+startDate   DateTime
+endDate     DateTime
+
+createdAt   DateTime @default(now())
+}
+
+model Expense {
+id          String   @id @default(cuid())
+propertyId  String
+property    Property @relation(fields: [propertyId], references: [id])
+type        String   // UTILITY, MAINTENANCE, SALARY, OWNER_RENT
+amount      Float
+date        DateTime @default(now())
+description String?
+
+createdAt   DateTime @default(now())
+}
